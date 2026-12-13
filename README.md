@@ -1,36 +1,24 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# StudyPulse AI
 
-## Getting Started
+An AI-powered study assistant that turns raw lecture notes or articles into structured study kits—complete with key takeaways, interactive flip flashcards, and a self-graded multiple-choice quiz.
 
-First, run the development server:
+**Live Demo:** [studypulse-clean.vercel.app](studypulse-clean.vercel.app)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Features
+- **Key Takeaways:** Distills dense notes into clear, scannable bullet points.
+- **Interactive Flashcards:** Click-to-flip cards for active recall practice.
+- **Self-Graded Quiz:** Multiple-choice questions with instant visual feedback on right and wrong answers.
+- **Structured AI Output:** Uses JSON schema enforcement so generated study kits render reliably every time.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Tech Stack
+- **Framework:** Next.js (App Router) & TypeScript
+- **Styling:** Tailwind CSS & Lucide React
+- **AI Integration:** Google Gen AI SDK (`@google/genai`) with Gemini
+- **Deployment:** Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run Locally
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Clone the repository:
+   ```bash
+   git clone [https://github.com/your-username/studypulse-clean.git](https://github.com/your-username/studypulse-clean.git)
+   cd studypulse-clean
