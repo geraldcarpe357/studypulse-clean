@@ -1,152 +1,423 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, BookOpen, Layers, CheckCircle2, Loader2 } from "lucide-react";
+import {
+  Sparkles,
+  BookOpen,
+  Layers,
+  CheckCircle2,
+  XCircle,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  FileText,
+} from "lucide-react";
 
-type StudyKit = {
+interface Flashcard {
+  question: string;
+  answer: string;
+}
+
+interface QuizItem {
+  question: string;
+  options: string[];
+  correctAnswer: string;
+}
+
+interface StudyKit {
   summary: string[];
-  flashcards: { front: string; back: string }[];
-  quiz: { question: string; options: string[]; answerIndex: number }[];
-};
+  flashcards: Flashcard[];
+  quiz: QuizItem[];
+}
+
+const SAMPLE_NOTES = `Photosynthesis is the process by which green plants, algae, and certain bacteria convert light energy into chemical energy. In plants, this occurs mainly in the chloroplasts using chlorophyll, which absorbs primarily blue and red wavelengths of light. The process has two main stages: the light-dependent reactions in the thylakoid membranes, which produce ATP and NADPH while releasing oxygen from water, and the Calvin cycle in the stroma, which uses ATP and NADPH to fix carbon dioxide into glucose.`;
 
 export default function Home() {
   const [notes, setNotes] = useState("");
+  const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [kit, setKit] = useState<StudyKit | null>(null);
-  const [flipped, setFlipped] = useState<Record<number, boolean>>({});
-  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [error, setError] = useState<string | null>(null);
 
-  async function handleGenerate() {
+  const [activeTab, setActiveTab] = useState<"summary" | "flashcards" | "quiz">("summary");
+  const [cardIndex, setCardIndex] = useState(0);
+  const [isFlipped, setIsFlipped] = useState(false);
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, string>>({});
+
+  const handleGenerate = async (inputNotes?: string) => {
+    const textToProcess = (inputNotes ?? notes).trim();
+    if (!textToProcess) return;
+
     setLoading(true);
-    setError("");
-    setKit(null);
-    setFlipped({});
-    setAnswers({});
+    setError(null);
 
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notes }),
+        body: JSON.stringify({ notes: textToProcess }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Something went wrong");
-      setKit(data);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Error generating study kit");
+
+      const rawText = await res.text();
+      if (!res.ok) {
+        throw new Error(`Request failed (${res.status}): ${rawText.slice(0, 140)}`);
+      }
+
+      const data: StudyKit = JSON.parse(rawText);
+      setStudyKit(data);
+      setActiveTab("summary");
+      setCardIndex(0);
+      setIsFlipped(false);
+      setSelectedAnswers({});
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate study kit.");
     } finally {
       setLoading(false);
     }
-  }
+  };
+
+  const handleUseSample = () => {
+    setNotes(SAMPLE_NOTES);
+    handleGenerate(SAMPLE_NOTES);
+  };
+
+  const handleClear = () => {
+    setNotes("");
+    setStudyKit(null);
+    setError(null);
+    setSelectedAnswers({});
+    setCardIndex(0);
+    setIsFlipped(false);
+  };
+
+  const quizScore = studyKit
+    ? studyKit.quiz.reduce((acc, item, idx) => {
+        return selectedAnswers[idx] === item.correctAnswer ? acc + 1 : acc;
+      }, 0)
+    : 0;
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-12">
-      <div className="max-w-4xl mx-auto space-y-8">
-        <header className="space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-sm">
-            <Sparkles className="w-4 h-4" /> StudyPulse AI
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      {/* Top Bar */}
+      <header className="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-9 w-9 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div className="truncate">
+              <span className="font-semibold text-base tracking-tight text-white">
+                StudyPulse AI
+              </span>
+              <span className="hidden sm:inline text-xs text-slate-400 ml-2.5">
+                Interactive Study Workspace
+              </span>
+            </div>
           </div>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">
-            Turn raw notes into an interactive study kit
-          </h1>
-          <p className="text-slate-400">
-            Paste any lecture notes or article below to generate key takeaways, flip flashcards, and a self-graded quiz.
-          </p>
-        </header>
 
-        <section className="space-y-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-6">
-          <textarea
-            rows={6}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Paste your study notes here..."
-            className="w-full rounded-xl bg-slate-950 border border-slate-800 p-4 text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
-          />
-          <div className="flex items-center justify-between gap-4">
-            {error ? <p className="text-sm text-rose-400">{error}</p> : <span />}
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              onClick={handleGenerate}
-              disabled={loading || !notes.trim()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-medium transition cursor-pointer"
+              type="button"
+              onClick={handleUseSample}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition disabled:opacity-50"
             >
-              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              {loading ? "Generating..." : "Generate Study Kit"}
+              <FileText className="w-3.5 h-3.5 text-indigo-400" />
+              Try Sample
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              disabled={loading || (!notes && !studyKit)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-900 transition disabled:opacity-40"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Clear</span>
             </button>
           </div>
-        </section>
+        </div>
+      </header>
 
-        {kit && (
-          <div className="space-y-8">
-            <section className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 space-y-3">
-              <h2 className="flex items-center gap-2 text-xl font-semibold text-indigo-300">
-                <BookOpen className="w-5 h-5" /> Key Takeaways
-              </h2>
-              <ul className="list-disc pl-5 space-y-2 text-slate-300">
-                {kit.summary.map((point, i) => (
-                  <li key={i}>{point}</li>
-                ))}
-              </ul>
-            </section>
+      {/* Main Split Workspace */}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column: Source Input */}
+          <section className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl bg-slate-900/70 border border-slate-800 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <label htmlFor="notes-input" className="text-sm font-semibold text-white">
+                Source Material
+              </label>
+              <span className="text-xs tabular-nums text-slate-400">
+                {notes.length} chars
+              </span>
+            </div>
 
-            <section className="space-y-3">
-              <h2 className="flex items-center gap-2 text-xl font-semibold text-indigo-300">
-                <Layers className="w-5 h-5" /> Flashcards (Click to flip)
-              </h2>
-              <div className="grid sm:grid-cols-2 gap-4">
-                {kit.flashcards.map((card, i) => (
-                  <button
-                    key={i}
-                    onClick={() => setFlipped((prev) => ({ ...prev, [i]: !prev[i] }))}
-                    className="text-left p-5 rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-indigo-500/50 transition min-h-[130px] flex flex-col justify-between cursor-pointer"
-                  >
-                    <span className="text-xs uppercase tracking-wider text-slate-500">
-                      {flipped[i] ? "Answer" : `Card ${i + 1} • Question`}
-                    </span>
-                    <p className="text-slate-100 font-medium mt-2">
-                      {flipped[i] ? card.back : card.front}
-                    </p>
-                  </button>
-                ))}
+            <textarea
+              id="notes-input"
+              rows={9}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Paste lecture notes, textbook excerpts, or study articles here..."
+              className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/60 focus:border-indigo-500 transition resize-y leading-relaxed"
+            />
+
+            <button
+              type="button"
+              onClick={() => handleGenerate()}
+              disabled={loading || !notes.trim()}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition disabled:opacity-50"
+            >
+              <Sparkles className="w-4 h-4" />
+              {loading ? "Generating Study Kit..." : "Generate Study Kit"}
+            </button>
+
+            {error && (
+              <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-3 text-xs text-rose-300 leading-relaxed">
+                {error}
               </div>
-            </section>
+            )}
+          </section>
 
-            <section className="bg-slate-900/70 border border-slate-800 rounded-2xl p-6 space-y-6">
-              <h2 className="flex items-center gap-2 text-xl font-semibold text-indigo-300">
-                <CheckCircle2 className="w-5 h-5" /> Quick Quiz
-              </h2>
-              {kit.quiz.map((q, qIdx) => (
-                <div key={qIdx} className="space-y-2">
-                  <p className="font-medium text-slate-100">
-                    {qIdx + 1}. {q.question}
-                  </p>
-                  <div className="grid gap-2">
-                    {q.options.map((opt, oIdx) => {
-                      const picked = answers[qIdx];
-                      const isSelected = picked === oIdx;
-                      const isCorrect = q.answerIndex === oIdx;
-                      let style = "bg-slate-950 border-slate-800 hover:border-slate-700";
-                      if (picked !== undefined) {
-                        if (isCorrect) style = "bg-emerald-950/60 border-emerald-500 text-emerald-200";
-                        else if (isSelected) style = "bg-rose-950/60 border-rose-500 text-rose-200";
-                      }
-                      return (
-                        <button
-                          key={oIdx}
-                          onClick={() => setAnswers((prev) => ({ ...prev, [qIdx]: oIdx }))}
-                          className={`text-left px-4 py-2.5 rounded-xl border text-sm transition cursor-pointer ${style}`}
+          {/* Right Column: Study Output */}
+          <section className="lg:col-span-7 space-y-4">
+            {!studyKit && !loading && (
+              <div className="rounded-2xl bg-slate-900/40 border border-dashed border-slate-800 p-10 text-center space-y-2">
+                <p className="text-sm font-medium text-slate-300">
+                  Your study kit will appear here
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                  Paste notes on the left and click Generate Study Kit, or click Try Sample in the top bar to test immediately.
+                </p>
+              </div>
+            )}
+
+            {loading && (
+              <div className="rounded-2xl bg-slate-900/60 border border-slate-800 p-6 space-y-4 animate-pulse">
+                <div className="h-9 w-full bg-slate-800/80 rounded-xl" />
+                <div className="h-4 w-2/3 bg-slate-800/80 rounded" />
+                <div className="h-4 w-full bg-slate-800/80 rounded" />
+                <div className="h-4 w-5/6 bg-slate-800/80 rounded" />
+              </div>
+            )}
+
+            {studyKit && !loading && (
+              <>
+                {/* Segmented Tabs */}
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-900 border border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("summary")}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition ${
+                      activeTab === "summary"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    <BookOpen className="w-4 h-4 shrink-0" />
+                    <span>Takeaways</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("flashcards")}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition ${
+                      activeTab === "flashcards"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    <Layers className="w-4 h-4 shrink-0" />
+                    <span>Flashcards</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("quiz")}
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition ${
+                      activeTab === "quiz"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    <span>Quiz</span>
+                  </button>
+                </div>
+
+                {/* Takeaways */}
+                {activeTab === "summary" && (
+                  <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-semibold text-white">Key Takeaways</h2>
+                      <span className="text-xs text-slate-400">
+                        {studyKit.summary?.length || 0} points
+                      </span>
+                    </div>
+                    <ul className="space-y-3">
+                      {studyKit.summary?.map((point, index) => (
+                        <li
+                          key={index}
+                          className="flex items-start gap-3 rounded-xl bg-slate-950/50 border border-slate-800/70 p-3.5 text-sm text-slate-200 leading-relaxed"
                         >
-                          {opt}
-                        </button>
+                          <span className="mt-0.5 h-5 w-5 rounded-md bg-indigo-500/15 text-indigo-300 text-xs font-semibold flex items-center justify-center shrink-0">
+                            {index + 1}
+                          </span>
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Flashcards */}
+                {activeTab === "flashcards" && studyKit.flashcards?.length > 0 && (
+                  <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 space-y-4">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span className="tabular-nums font-medium text-slate-300">
+                        Card {cardIndex + 1} of {studyKit.flashcards.length}
+                      </span>
+                      <span>Click card to flip</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setIsFlipped((prev) => !prev)}
+                      className="w-full min-h-[230px] rounded-2xl bg-slate-950 border border-slate-800 hover:border-indigo-500/50 p-7 text-center flex flex-col items-center justify-center gap-3 transition"
+                    >
+                      <span className="text-[11px] uppercase tracking-wider font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                        {isFlipped ? "Answer" : "Question"}
+                      </span>
+                      <p className="text-base sm:text-lg font-medium text-white leading-relaxed max-w-xl">
+                        {isFlipped
+                          ? studyKit.flashcards[cardIndex].answer
+                          : studyKit.flashcards[cardIndex].question}
+                      </p>
+                    </button>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFlipped(false);
+                          setCardIndex((prev) =>
+                            prev === 0 ? studyKit.flashcards.length - 1 : prev - 1
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                        Prev
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsFlipped((prev) => !prev)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-300 transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Flip
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFlipped(false);
+                          setCardIndex((prev) =>
+                            prev === studyKit.flashcards.length - 1 ? 0 : prev + 1
+                          );
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition"
+                      >
+                        Next
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Quiz */}
+                {activeTab === "quiz" && studyKit.quiz?.length > 0 && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
+                      <span className="text-sm font-medium text-slate-200 tabular-nums">
+                        Score:{" "}
+                        <strong className="text-indigo-400">{quizScore}</strong> /{" "}
+                        {studyKit.quiz.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAnswers({})}
+                        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Reset Quiz
+                      </button>
+                    </div>
+
+                    {studyKit.quiz.map((item, qIdx) => {
+                      const chosen = selectedAnswers[qIdx];
+                      return (
+                        <div
+                          key={qIdx}
+                          className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 space-y-3"
+                        >
+                          <p className="text-sm font-medium text-white leading-snug">
+                            {qIdx + 1}. {item.question}
+                          </p>
+
+                          <div className="grid gap-2">
+                            {item.options.map((option, oIdx) => {
+                              const isSelected = chosen === option;
+                              const isCorrect = option === item.correctAnswer;
+
+                              let style =
+                                "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600";
+                              if (chosen) {
+                                if (isCorrect) {
+                                  style =
+                                    "bg-emerald-500/15 border-emerald-500/50 text-emerald-200";
+                                } else if (isSelected) {
+                                  style =
+                                    "bg-rose-500/15 border-rose-500/50 text-rose-200";
+                                } else {
+                                  style =
+                                    "bg-slate-950/40 border-slate-800/60 text-slate-500";
+                                }
+                              }
+
+                              return (
+                                <button
+                                  key={oIdx}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedAnswers((prev) => ({
+                                      ...prev,
+                                      [qIdx]: option,
+                                    }))
+                                  }
+                                  className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm flex items-center justify-between gap-3 transition ${style}`}
+                                >
+                                  <span>{option}</span>
+                                  {chosen && isCorrect && (
+                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                  )}
+                                  {chosen && isSelected && !isCorrect && (
+                                    <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
                       );
                     })}
                   </div>
-                </div>
-              ))}
-            </section>
-          </div>
-        )}
-      </div>
-    </main>
+                )}
+              </>
+            )}
+          </section>
+        </div>
+      </main>
+    </div>
   );
 }
