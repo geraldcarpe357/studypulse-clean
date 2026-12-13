@@ -14,10 +14,7 @@ import {
   FileText,
 } from "lucide-react";
 
-interface Flashcard {
-  question: string;
-  answer: string;
-}
+type FlashcardItem = Record<string, unknown>;
 
 interface QuizItem {
   question: string;
@@ -27,11 +24,41 @@ interface QuizItem {
 
 interface StudyKit {
   summary: string[];
-  flashcards: Flashcard[];
+  flashcards: FlashcardItem[];
   quiz: QuizItem[];
 }
 
 const SAMPLE_NOTES = `Photosynthesis is the process by which green plants, algae, and certain bacteria convert light energy into chemical energy. In plants, this occurs mainly in the chloroplasts using chlorophyll, which absorbs primarily blue and red wavelengths of light. The process has two main stages: the light-dependent reactions in the thylakoid membranes, which produce ATP and NADPH while releasing oxygen from water, and the Calvin cycle in the stroma, which uses ATP and NADPH to fix carbon dioxide into glucose.`;
+
+function getCardSides(card: FlashcardItem | undefined): { front: string; back: string } {
+  if (!card) {
+    return { front: "No card text found", back: "No card text found" };
+  }
+
+  const stringValues = Object.values(card).filter(
+    (val): val is string => typeof val === "string" && val.trim().length > 0
+  );
+
+  const front =
+    (typeof card.question === "string" && card.question.trim() ? card.question : "") ||
+    (typeof card.front === "string" && card.front.trim() ? card.front : "") ||
+    (typeof card.term === "string" && card.term.trim() ? card.term : "") ||
+    (typeof card.prompt === "string" && card.prompt.trim() ? card.prompt : "") ||
+    (typeof card.q === "string" && card.q.trim() ? card.q : "") ||
+    stringValues[0] ||
+    "No card text found";
+
+  const back =
+    (typeof card.answer === "string" && card.answer.trim() ? card.answer : "") ||
+    (typeof card.back === "string" && card.back.trim() ? card.back : "") ||
+    (typeof card.definition === "string" && card.definition.trim() ? card.definition : "") ||
+    (typeof card.response === "string" && card.response.trim() ? card.response : "") ||
+    (typeof card.a === "string" && card.a.trim() ? card.a : "") ||
+    stringValues.find((val) => val !== front) ||
+    front;
+
+  return { front, back };
+}
 
 export default function Home() {
   const [notes, setNotes] = useState("");
@@ -64,7 +91,11 @@ export default function Home() {
       }
 
       const data: StudyKit = JSON.parse(rawText);
-      setStudyKit(data);
+      setStudyKit({
+        summary: Array.isArray(data.summary) ? data.summary : [],
+        flashcards: Array.isArray(data.flashcards) ? data.flashcards : [],
+        quiz: Array.isArray(data.quiz) ? data.quiz : [],
+      });
       setActiveTab("summary");
       setCardIndex(0);
       setIsFlipped(false);
@@ -95,6 +126,10 @@ export default function Home() {
         return selectedAnswers[idx] === item.correctAnswer ? acc + 1 : acc;
       }, 0)
     : 0;
+
+  const currentCardSides = studyKit?.flashcards?.length
+    ? getCardSides(studyKit.flashcards[cardIndex])
+    : { front: "No card text found", back: "No card text found" };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -214,7 +249,7 @@ export default function Home() {
                     }`}
                   >
                     <BookOpen className="w-4 h-4 shrink-0" />
-                    <span>Takeaways</span>
+                    <span>Takeaways ({studyKit.summary.length})</span>
                   </button>
 
                   <button
@@ -227,7 +262,7 @@ export default function Home() {
                     }`}
                   >
                     <Layers className="w-4 h-4 shrink-0" />
-                    <span>Flashcards</span>
+                    <span>Flashcards ({studyKit.flashcards.length})</span>
                   </button>
 
                   <button
@@ -240,7 +275,7 @@ export default function Home() {
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>Quiz</span>
+                    <span>Quiz ({studyKit.quiz.length})</span>
                   </button>
                 </div>
 
@@ -250,167 +285,185 @@ export default function Home() {
                     <div className="flex items-center justify-between">
                       <h2 className="text-base font-semibold text-white">Key Takeaways</h2>
                       <span className="text-xs text-slate-400">
-                        {studyKit.summary?.length || 0} points
+                        {studyKit.summary.length} points
                       </span>
                     </div>
-                    <ul className="space-y-3">
-                      {studyKit.summary?.map((point, index) => (
-                        <li
-                          key={index}
-                          className="flex items-start gap-3 rounded-xl bg-slate-950/50 border border-slate-800/70 p-3.5 text-sm text-slate-200 leading-relaxed"
-                        >
-                          <span className="mt-0.5 h-5 w-5 rounded-md bg-indigo-500/15 text-indigo-300 text-xs font-semibold flex items-center justify-center shrink-0">
-                            {index + 1}
-                          </span>
-                          <span>{point}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {studyKit.summary.length === 0 ? (
+                      <p className="text-sm text-slate-400">No takeaways returned.</p>
+                    ) : (
+                      <ul className="space-y-3">
+                        {studyKit.summary.map((point, index) => (
+                          <li
+                            key={index}
+                            className="flex items-start gap-3 rounded-xl bg-slate-950/50 border border-slate-800/70 p-3.5 text-sm text-slate-200 leading-relaxed"
+                          >
+                            <span className="mt-0.5 h-5 w-5 rounded-md bg-indigo-500/15 text-indigo-300 text-xs font-semibold flex items-center justify-center shrink-0">
+                              {index + 1}
+                            </span>
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 )}
 
                 {/* Flashcards */}
-                {activeTab === "flashcards" && studyKit.flashcards?.length > 0 && (
+                {activeTab === "flashcards" && (
                   <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 space-y-4">
-                    <div className="flex items-center justify-between text-xs text-slate-400">
-                      <span className="tabular-nums font-medium text-slate-300">
-                        Card {cardIndex + 1} of {studyKit.flashcards.length}
-                      </span>
-                      <span>Click card to flip</span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsFlipped((prev) => !prev)}
-                      className="w-full min-h-[230px] rounded-2xl bg-slate-950 border border-slate-800 hover:border-indigo-500/50 p-7 text-center flex flex-col items-center justify-center gap-3 transition"
-                    >
-                      <span className="text-[11px] uppercase tracking-wider font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                        {isFlipped ? "Answer" : "Question"}
-                      </span>
-                      <p className="text-base sm:text-lg font-medium text-white leading-relaxed max-w-xl">
-                        {isFlipped
-                          ? studyKit.flashcards[cardIndex].answer
-                          : studyKit.flashcards[cardIndex].question}
+                    {studyKit.flashcards.length === 0 ? (
+                      <p className="text-sm text-slate-400 text-center py-8">
+                        No flashcards returned for these notes. Try generating again.
                       </p>
-                    </button>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between text-xs text-slate-400">
+                          <span className="tabular-nums font-medium text-slate-300">
+                            Card {cardIndex + 1} of {studyKit.flashcards.length}
+                          </span>
+                          <span>Click card to flip</span>
+                        </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFlipped(false);
-                          setCardIndex((prev) =>
-                            prev === 0 ? studyKit.flashcards.length - 1 : prev - 1
-                          );
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                        Prev
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setIsFlipped((prev) => !prev)}
+                          className="w-full min-h-[230px] rounded-2xl bg-slate-950 border border-slate-800 hover:border-indigo-500/50 p-7 text-center flex flex-col items-center justify-center gap-3 transition"
+                        >
+                          <span className="text-[11px] uppercase tracking-wider font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                            {isFlipped ? "Answer" : "Question"}
+                          </span>
+                          <p className="text-base sm:text-lg font-medium text-white leading-relaxed max-w-xl">
+                            {isFlipped ? currentCardSides.back : currentCardSides.front}
+                          </p>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setIsFlipped((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-300 transition"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Flip
-                      </button>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsFlipped(false);
+                              setCardIndex((prev) =>
+                                prev === 0 ? studyKit.flashcards.length - 1 : prev - 1
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                            Prev
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFlipped(false);
-                          setCardIndex((prev) =>
-                            prev === studyKit.flashcards.length - 1 ? 0 : prev + 1
-                          );
-                        }}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition"
-                      >
-                        Next
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsFlipped((prev) => !prev)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-300 transition"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Flip
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsFlipped(false);
+                              setCardIndex((prev) =>
+                                prev === studyKit.flashcards.length - 1 ? 0 : prev + 1
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs sm:text-sm text-slate-200 transition"
+                          >
+                            Next
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 
                 {/* Quiz */}
-                {activeTab === "quiz" && studyKit.quiz?.length > 0 && (
+                {activeTab === "quiz" && (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
-                      <span className="text-sm font-medium text-slate-200 tabular-nums">
-                        Score:{" "}
-                        <strong className="text-indigo-400">{quizScore}</strong> /{" "}
-                        {studyKit.quiz.length}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedAnswers({})}
-                        className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        Reset Quiz
-                      </button>
-                    </div>
-
-                    {studyKit.quiz.map((item, qIdx) => {
-                      const chosen = selectedAnswers[qIdx];
-                      return (
-                        <div
-                          key={qIdx}
-                          className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 space-y-3"
-                        >
-                          <p className="text-sm font-medium text-white leading-snug">
-                            {qIdx + 1}. {item.question}
-                          </p>
-
-                          <div className="grid gap-2">
-                            {item.options.map((option, oIdx) => {
-                              const isSelected = chosen === option;
-                              const isCorrect = option === item.correctAnswer;
-
-                              let style =
-                                "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600";
-                              if (chosen) {
-                                if (isCorrect) {
-                                  style =
-                                    "bg-emerald-500/15 border-emerald-500/50 text-emerald-200";
-                                } else if (isSelected) {
-                                  style =
-                                    "bg-rose-500/15 border-rose-500/50 text-rose-200";
-                                } else {
-                                  style =
-                                    "bg-slate-950/40 border-slate-800/60 text-slate-500";
-                                }
-                              }
-
-                              return (
-                                <button
-                                  key={oIdx}
-                                  type="button"
-                                  onClick={() =>
-                                    setSelectedAnswers((prev) => ({
-                                      ...prev,
-                                      [qIdx]: option,
-                                    }))
-                                  }
-                                  className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm flex items-center justify-between gap-3 transition ${style}`}
-                                >
-                                  <span>{option}</span>
-                                  {chosen && isCorrect && (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                                  )}
-                                  {chosen && isSelected && !isCorrect && (
-                                    <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
+                    {studyKit.quiz.length === 0 ? (
+                      <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-6 text-center text-sm text-slate-400">
+                        No quiz questions returned for these notes.
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
+                          <span className="text-sm font-medium text-slate-200 tabular-nums">
+                            Score:{" "}
+                            <strong className="text-indigo-400">{quizScore}</strong> /{" "}
+                            {studyKit.quiz.length}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedAnswers({})}
+                            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            Reset Quiz
+                          </button>
                         </div>
-                      );
-                    })}
+
+                        {studyKit.quiz.map((item, qIdx) => {
+                          const chosen = selectedAnswers[qIdx];
+                          return (
+                            <div
+                              key={qIdx}
+                              className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 space-y-3"
+                            >
+                              <p className="text-sm font-medium text-white leading-snug">
+                                {qIdx + 1}. {item.question}
+                              </p>
+
+                              <div className="grid gap-2">
+                                {item.options.map((option, oIdx) => {
+                                  const isSelected = chosen === option;
+                                  const isCorrect = option === item.correctAnswer;
+
+                                  let style =
+                                    "bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-600";
+                                  if (chosen) {
+                                    if (isCorrect) {
+                                      style =
+                                        "bg-emerald-500/15 border-emerald-500/50 text-emerald-200";
+                                    } else if (isSelected) {
+                                      style =
+                                        "bg-rose-500/15 border-rose-500/50 text-rose-200";
+                                    } else {
+                                      style =
+                                        "bg-slate-950/40 border-slate-800/60 text-slate-500";
+                                    }
+                                  }
+
+                                  return (
+                                    <button
+                                      key={oIdx}
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedAnswers((prev) => ({
+                                          ...prev,
+                                          [qIdx]: option,
+                                        }))
+                                      }
+                                      className={`w-full text-left px-4 py-2.5 rounded-xl border text-sm flex items-center justify-between gap-3 transition ${style}`}
+                                    >
+                                      <span>{option}</span>
+                                      {chosen && isCorrect && (
+                                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                                      )}
+                                      {chosen && isSelected && !isCorrect && (
+                                        <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </>
+                    )}
                   </div>
                 )}
               </>
